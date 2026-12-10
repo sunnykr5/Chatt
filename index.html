@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#0f1115">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Chat">
+  <link rel="apple-touch-icon" href="./icon.svg">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="./manifest.json">
+  <title>Private Chat</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+
+  <!-- ============ Login ============ -->
+  <section id="screen-login" class="screen active">
+    <div class="auth-wrap">
+      <div class="brand">
+        <img src="./icon.svg" alt="" class="logo">
+        <h1>Private Chat</h1>
+        <p>End-to-end encrypted. Messages vanish after 1 hour.</p>
+      </div>
+      <div id="login-error" class="error-msg" role="alert"></div>
+      <div class="field">
+        <label for="login-email">Email</label>
+        <input id="login-email" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" inputmode="email">
+      </div>
+      <div class="field">
+        <label for="login-password">Password</label>
+        <input id="login-password" type="password" autocomplete="current-password">
+      </div>
+      <button id="login-btn" class="btn" type="button">Sign in</button>
+    </div>
+  </section>
+
+  <!-- ============ Passphrase ============ -->
+  <section id="screen-passphrase" class="screen">
+    <div class="auth-wrap">
+      <div class="brand">
+        <img src="./icon.svg" alt="" class="logo">
+        <h1>Enter shared passphrase</h1>
+        <p>Both you and the other person use the same passphrase.</p>
+      </div>
+
+      <div class="warning" role="alert">
+        If you lose this passphrase, your messages cannot be recovered.
+        There is no reset, no backup, and no way to read old messages
+        without it.
+      </div>
+
+      <div id="pass-error" class="error-msg" role="alert"></div>
+
+      <div class="field">
+        <label for="pass-input">Shared passphrase</label>
+        <input id="pass-input" type="password" autocomplete="off" autocapitalize="none" spellcheck="false">
+      </div>
+      <p class="passhint">Type it again to confirm — a typo would lock you both out.</p>
+      <div class="field">
+        <label for="pass-confirm">Confirm passphrase</label>
+        <input id="pass-confirm" type="password" autocomplete="off" autocapitalize="none" spellcheck="false">
+      </div>
+
+      <button id="pass-btn" class="btn" type="button">Unlock chat</button>
+      <button id="logout-btn-2" class="btn ghost" type="button" style="margin-top:10px">Sign out</button>
+    </div>
+  </section>
+
+  <!-- ============ Chat ============ -->
+  <section id="screen-chat" class="screen">
+    <div class="chat-root">
+
+      <div class="topbar">
+        <div class="who">
+          <span class="name" id="chat-name">Private chat</span>
+          <span class="sub" id="chat-sub"></span>
+        </div>
+        <div class="topbar-actions">
+          <button id="lock-btn" class="icon-btn" type="button" title="Clear encryption key">🔒 Lock</button>
+          <button id="logout-btn" class="icon-btn" type="button" title="Sign out">Sign out</button>
+        </div>
+      </div>
+
+      <div class="expiry-note">Messages disappear 1 hour after sending.</div>
+      <div id="offline-banner" class="offline-banner">You are offline — reconnect to send and receive.</div>
+
+      <div id="messages" class="messages"></div>
+      <div id="empty-state" class="empty-state">No messages yet. Say hi.</div>
+
+      <div class="input-bar">
+        <input id="msg-input" type="text" maxlength="2000" placeholder="Type a message…" autocomplete="off" enterkeyhint="send">
+        <button id="send-btn" class="send-btn" type="button" aria-label="Send">➤</button>
+      </div>
+
+    </div>
+  </section>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
