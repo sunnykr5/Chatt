@@ -16,8 +16,8 @@ service cloud.firestore {
 
     function isChatUser() {
       return request.auth != null
-        && (request.auth.uid == 'PASTE_YOUR_UID_1'
-            || request.auth.uid == 'PASTE_YOUR_UID_2');
+        && (request.auth.uid == 'Xgcq4zsWMZhQL8iW7kwSmavxgNc2'
+            || request.auth.uid == 'nkgPzsNqZ2T5G24rRob6ZgsIY8j2');
     }
 
     // Messages: only the two chat participants can read/write.
