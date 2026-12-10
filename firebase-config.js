@@ -9,12 +9,12 @@
 // ============================================================
 
 export const firebaseConfig = {
-  apiKey: "PASTE_API_KEY_HERE",
-  authDomain: "PASTE_PROJECT_ID.firebaseapp.com",
-  projectId: "PASTE_PROJECT_ID",
-  storageBucket: "PASTE_PROJECT_ID.appspot.com",
-  messagingSenderId: "PASTE_SENDER_ID",
-  appId: "PASTE_APP_ID"
+  apiKey: "AIzaSyDiJqhvrjYBnss5cgMoomugucQIEhPJ5wQ",
+  authDomain: "cloud-native-practical-509908.firebaseapp.com",
+  projectId: "cloud-native-practical-509908",
+  storageBucket: "cloud-native-practical-509908.appspot.com",
+  messagingSenderId: "797136502539",
+  appId: "1:797136502539:web:00a18251881b83483eac0e"
 };
 
 // The two allowed user IDs (UIDs) go in firestore.rules, not here.
