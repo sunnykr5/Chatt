@@ -33,8 +33,8 @@ import {
 
 // ---------- Constants ----------
 const MAX_MESSAGE_CHARS = 2000;
-const MESSAGE_TTL_MS = 60 * 60 * 1000;   // 1 hour
-const SWEEP_INTERVAL_MS = 60 * 1000;     // cleanup every 60s
+const MESSAGE_TTL_MS = 10 * 1000;   // 1 hour
+const SWEEP_INTERVAL_MS = 5 * 1000;     // cleanup every 60s
 const HISTORY_LIMIT = 200;
 
 // PBKDF2 parameters. The salt is fixed and lives in the code on purpose:
