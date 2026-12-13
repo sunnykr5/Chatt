@@ -33,8 +33,8 @@ import {
 
 // ---------- Constants ----------
 const MAX_MESSAGE_CHARS = 2000;
-const MESSAGE_TTL_MS = 10 * 1000;   // 1 hour
-const SWEEP_INTERVAL_MS = 15 * 1000;     // cleanup every 60s
+const MESSAGE_TTL_MS = 10 * 60 * 60 * 1000;   // 1 hour
+const SWEEP_INTERVAL_MS = 60 * 1000;     // cleanup every 60s
 const HISTORY_LIMIT = 200;
 
 // PBKDF2 parameters. The salt is fixed and lives in the code on purpose:
@@ -333,7 +333,7 @@ function listenForMessages() {
 
   const q = query(
     collection(db, 'messages'),
-    orderBy('createdAt', 'desc'),
+    orderBy('createdAt', 'asc'),
     limit(HISTORY_LIMIT)
   );
 
@@ -449,7 +449,7 @@ async function sendMessage() {
       createdAt: serverTimestamp(),
       // Server-side createdAt isn't known at write time, so expiresAt is
       // derived from the client clock (approx. createdAt + 60 minutes).
-      expiresAt: Timestamp.fromMillis(Date.now() + + 15000)
+      expiresAt: Timestamp.fromMillis(Date.now() + 10 * 60 * 60 * 1000)
     });
   } catch (err) {
     els.msgInput.value = plain; // restore the draft on failure
