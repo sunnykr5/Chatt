@@ -298,3 +298,7 @@ body { display: flex; flex-direction: column; }
   color: var(--text-dim);
   font-size: 0.9rem;
 }
+.tick { font-size: 0.75rem; margin-left: 3px; }
+.tick.grey { color: #8b91a0; }
+.tick.green { color: #4ade80; }
+
