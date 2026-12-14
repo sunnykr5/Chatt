@@ -28,7 +28,10 @@ import {
   limit,
   where,
   serverTimestamp,
-  Timestamp
+  Timestamp,
+  updateDoc,
+  arrayUnion,
+
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 
 // ---------- Constants ----------
@@ -435,12 +438,10 @@ meta.innerHTML = (mine ? '' : (data.senderName || '') + ' · ') + shortTime(data
   if (!mine && state.user) {
   const seenBy = data.seenBy || [];
   if (!seenBy.includes(state.user.uid)) {
-    import('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js')
-      .then(({ updateDoc, arrayUnion }) => {
-        updateDoc(doc(db, 'messages', id), {
-          seenBy: arrayUnion(state.user.uid)
-        }).catch(() => {});
-      });
+   updateDoc(doc(db, 'messages', id), {
+  seenBy: arrayUnion(state.user.uid)
+}).catch(() => {});
+
   }
 }
 
