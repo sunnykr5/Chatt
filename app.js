@@ -418,9 +418,32 @@ async function renderMessage(data, expiresAtMs) {
 
   const meta = document.createElement('div');
   meta.className = 'msg-meta';
-  meta.textContent =
-    (mine ? '' : (data.senderName || '') + ' · ') + shortTime(data.createdAt);
+  // meta.textContent =
+  //   (mine ? '' : (data.senderName || '') + ' · ') + shortTime(data.createdAt);
+  let tick = '';
+if (mine) {
+  const seen = (data.seenBy || []).some(uid => uid !== state.user.uid);
+  tick = seen
+    ? ' <span class="tick green">✓✓</span>'
+    : (data.delivered
+        ? ' <span class="tick grey">✓✓</span>'
+        : ' <span class="tick grey">✓</span>');
+}
+meta.innerHTML = (mine ? '' : (data.senderName || '') + ' · ') + shortTime(data.createdAt) + tick;
+
   wrap.appendChild(meta);
+  if (!mine && state.user) {
+  const seenBy = data.seenBy || [];
+  if (!seenBy.includes(state.user.uid)) {
+    import('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js')
+      .then(({ updateDoc, arrayUnion }) => {
+        updateDoc(doc(db, 'messages', id), {
+          seenBy: arrayUnion(state.user.uid)
+        }).catch(() => {});
+      });
+  }
+}
+
 
   return wrap;
 }
@@ -465,7 +488,10 @@ async function sendMessage() {
       createdAt: serverTimestamp(),
       // Server-side createdAt isn't known at write time, so expiresAt is
       // derived from the client clock (approx. createdAt + 60 minutes).
-      expiresAt: Timestamp.fromMillis(Date.now() + 10 * 60 * 60 * 1000)
+      expiresAt: Timestamp.fromMillis(Date.now() + 10 * 60 * 60 * 1000),
+      delivered: false,
+      seenBy: [],
+
     });
   } catch (err) {
     els.msgInput.value = plain; // restore the draft on failure
