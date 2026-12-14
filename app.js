@@ -306,6 +306,10 @@ function startChat() {
   startTimers();
   updateOnlineState();
 }
+if ('Notification' in window) {
+  Notification.requestPermission();
+}
+
 
 function teardownChat() {
   if (state.unsubMessages) { state.unsubMessages(); state.unsubMessages = null; }
@@ -358,6 +362,18 @@ function listenForMessages() {
     rendered.forEach((el) => frag.appendChild(el));
     els.messages.appendChild(frag);
     toggleEmptyState(rendered.length);
+    if (tasks.length > 0) {
+  const last = tasks[tasks.length - 1];
+  if (last.data.senderId !== state.user?.uid) {
+    if (Notification.permission === 'granted' && document.hidden) {
+      new Notification('New message', {
+        body: 'You have a new message',
+        icon: './icon.svg'
+      });
+    }
+  }
+}
+
     scrollToBottom();
   }, (err) => {
     console.warn('Snapshot error', err);
