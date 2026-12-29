@@ -497,6 +497,7 @@ els.sendBtn.disabled = true;
 
     });
     els.msgInput.value = '';
+    } catch (err) {
   console.error('Send failed:', err);
 alert(err?.code === 'permission-denied'
   ? 'Permission denied: your account is not allowed in firestore.rules.'
