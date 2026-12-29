@@ -76,7 +76,9 @@ const els = {
   logoutBtn: $('logout-btn'),
   offlineBanner: $('offline-banner'),
   msgInput: $('msg-input'),
-  sendBtn: $('send-btn')
+  sendBtn: $('send-btn'),
+  sendBtn: $('send-btn'),
+  msgForm: $('msg-form'),
 };
 
 // ---------- State ----------
@@ -90,7 +92,7 @@ const state = {
   cryptoKey: null,     // CryptoKey (memory only)
   unsubMessages: null, // onSnapshot unsubscribe
   sweepTimer: null,   // cleanup interval
-  hideTimer: null     // hide-expired interval
+  hideTimer: null,     // hide-expired interval
 };
 
 // ---------- Screen switching ----------
@@ -352,12 +354,12 @@ function listenForMessages() {
       const data = d.data();
       const expiresAtMs = toMillis(data.expiresAt);
       if (expiresAtMs !== null && expiresAtMs <= now) return;
-      tasks.push({ data, expiresAtMs });
+      tasks.push({ id: d.id, data, expiresAtMs });
     });
 
     // Decrypt all in parallel
     const rendered = await Promise.all(
-      tasks.map(({ data, expiresAtMs }) => renderMessage(data, expiresAtMs))
+      tasks.map(({ id, data, expiresAtMs }) => renderMessage(id, data, expiresAtMs))
     );
 
     els.messages.innerHTML = '';
@@ -389,7 +391,7 @@ function toMillis(value) {
   return null;
 }
 
-async function renderMessage(data, expiresAtMs) {
+async function renderMessage(id, data, expiresAtMs) {
   const mine = data.senderId === state.user?.uid;
   const wrap = document.createElement('div');
 
@@ -464,21 +466,21 @@ function toggleEmptyState(visibleCount) {
 function scrollToBottom() {
   els.messages.scrollTop = els.messages.scrollHeight;
 }
-
 // ============================================================
 // Sending
 // ============================================================
+let isSending = false;
 async function sendMessage() {
   const plain = els.msgInput.value;
-  if (!plain.trim() || !state.cryptoKey || !state.user) return;
+  if (isSending || !plain.trim() || !state.cryptoKey || !state.user) return;
   if (plain.length > MAX_MESSAGE_CHARS) {
     els.msgInput.value = plain.slice(0, MAX_MESSAGE_CHARS);
     return;
   }
 
-  els.msgInput.value = '';
-  els.sendBtn.disabled = true;
-
+  
+  isSending = true;
+els.sendBtn.disabled = true;
   try {
     const { ciphertext, iv } = await encryptText(plain, state.cryptoKey);
     await addDoc(collection(db, 'messages'), {
@@ -494,20 +496,21 @@ async function sendMessage() {
       seenBy: [],
 
     });
-  } catch (err) {
-    els.msgInput.value = plain; // restore the draft on failure
+    els.msgInput.value = '';
+  console.error('Send failed:', err);
+alert(err?.code === 'permission-denied'
+  ? 'Permission denied: your account is not allowed in firestore.rules.'
+  : 'Failed to send message. Please try again.'); // restore the draft on failure
   } finally {
-    els.sendBtn.disabled = !navigator.onLine;
+    isSending = false;
+    updateOnlineState();
     els.msgInput.focus();
   }
 }
 
-els.sendBtn.addEventListener('click', sendMessage);
-els.msgInput.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && !e.shiftKey) {
-    e.preventDefault();
-    sendMessage();
-  }
+els.msgForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  sendMessage();
 });
 els.msgInput.addEventListener('input', () => {
   if (els.msgInput.value.length > MAX_MESSAGE_CHARS) {
