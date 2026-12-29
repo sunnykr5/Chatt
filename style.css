@@ -169,6 +169,15 @@ body { display: flex; flex-direction: column; }
   white-space: nowrap;
 }
 .icon-btn:hover { color: var(--text); }
+.icon-btn.notify-on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+.icon-btn.notify-blocked {
+  border-color: var(--danger);
+  color: var(--danger);
+}
 
 .expiry-note {
   text-align: center;

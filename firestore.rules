@@ -51,6 +51,19 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // FCM Web Push tokens. Each allowed user can only write/delete their own
+    // device tokens. Nobody can read tokens from the client — only the Cloud
+    // Function backend (Admin SDK) reads them to deliver push notifications.
+    match /fcmTokens/{userId} {
+      allow read: if false;
+      allow create, update: if isChatUser()
+        && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly(['tokens', 'updatedAt'])
+        && request.resource.data.tokens is list
+        && request.resource.data.tokens.size() <= 10;
+      allow delete: if isChatUser() && request.auth.uid == userId;
+    }
+
     // Everything else: denied, including anonymous reads.
     match /{document=**} {
       allow read, write: if false;

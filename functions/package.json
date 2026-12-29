@@ -1,0 +1,16 @@
+{
+  "name": "private-chat-functions",
+  "description": "Cloud Functions to send privacy-safe FCM Web Push notifications when a new chat message is created.",
+  "main": "index.js",
+  "engines": {
+    "node": "20"
+  },
+  "scripts": {
+    "deploy": "firebase deploy --only functions"
+  },
+  "dependencies": {
+    "firebase-admin": "^12.7.0",
+    "firebase-functions": "^6.0.1"
+  },
+  "private": true
+}

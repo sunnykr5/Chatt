@@ -17,4 +17,9 @@ export const firebaseConfig = {
   appId: "1:797136502539:web:00a18251881b83483eac0e"
 };
 
-// The two allowed user IDs (UIDs) go in firestore.rules, not here.
+// Web Push VAPID key (required for background notifications via FCM):
+// Firebase Console -> Project settings -> Cloud Messaging
+// -> Web Push certificates -> Generate key pair -> paste the Public key here.
+export const VAPID_KEY = "PASTE_YOUR_VAPID_KEY_HERE";
+
+// The two allowed user IDs (UIDs) go in firestore.rules and functions/index.js, not here.

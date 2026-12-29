@@ -5,7 +5,7 @@
 // - Messages auto-delete 1 hour after sending (client sweep)
 // ============================================================
 
-import { firebaseConfig } from './firebase-config.js';
+import { firebaseConfig, VAPID_KEY } from './firebase-config.js';
 
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import {
@@ -20,6 +20,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  setDoc,
   addDoc,
   deleteDoc,
   onSnapshot,
@@ -31,8 +32,14 @@ import {
   Timestamp,
   updateDoc,
   arrayUnion,
-
+  arrayRemove,
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
+import {
+  getMessaging,
+  getToken,
+  onMessage,
+  isSupported as isMessagingSupported
+} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-messaging.js';
 
 // ---------- Constants ----------
 const MAX_MESSAGE_CHARS = 2000;
@@ -72,11 +79,11 @@ const els = {
   emptyState: $('empty-state'),
   chatName: $('chat-name'),
   chatSub: $('chat-sub'),
+  notifyBtn: $('notify-btn'),
   lockBtn: $('lock-btn'),
   logoutBtn: $('logout-btn'),
   offlineBanner: $('offline-banner'),
   msgInput: $('msg-input'),
-  sendBtn: $('send-btn'),
   sendBtn: $('send-btn'),
   msgForm: $('msg-form'),
 };
@@ -87,12 +94,17 @@ const auth = getAuth(app);
 const db = getFirestore(app);
 
 const state = {
-  user: null,          // firebase user
-  myName: '',          // display name from users/{uid}
-  cryptoKey: null,     // CryptoKey (memory only)
-  unsubMessages: null, // onSnapshot unsubscribe
-  sweepTimer: null,   // cleanup interval
-  hideTimer: null,     // hide-expired interval
+  user: null,                 // firebase user
+  myName: '',                 // display name from users/{uid}
+  cryptoKey: null,            // CryptoKey (memory only)
+  unsubMessages: null,        // onSnapshot unsubscribe
+  sweepTimer: null,           // cleanup interval
+  hideTimer: null,            // hide-expired interval
+  swRegistration: null,       // ServiceWorkerRegistration
+  messaging: null,            // Firebase Messaging instance
+  fcmToken: null,             // This device's FCM Web Push token
+  seenMessageIds: new Set(),  // Tracks seen IDs to avoid duplicate/old alerts
+  initialSnapshotDone: false, // Prevents notifying on initial load
 };
 
 // ---------- Screen switching ----------
@@ -173,6 +185,8 @@ onAuthStateChanged(auth, async (user) => {
   if (user) {
     state.user = user;
     await loadDisplayName(user.uid);
+    // Refresh this device's FCM token silently if permission is already granted.
+    syncNotifications({ interactive: false });
     // Key survives in memory until reload / lock, so only ask for the
     // passphrase once per session.
     if (state.cryptoKey) {
@@ -185,6 +199,8 @@ onAuthStateChanged(auth, async (user) => {
     teardownChat();
     state.user = null;
     state.cryptoKey = null;
+    state.fcmToken = null;
+    updateNotifyButton();
     showScreen('login');
   }
 });
@@ -235,15 +251,14 @@ els.loginPassword.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') els.loginBtn.click();
 });
 
-els.logoutBtn.addEventListener('click', () => {
+async function handleLogout() {
+  await removeFcmTokenWithTimeout();
   lockApp();
   signOut(auth);
-});
+}
 
-$('logout-btn-2').addEventListener('click', () => {
-  lockApp();
-  signOut(auth);
-});
+els.logoutBtn.addEventListener('click', handleLogout);
+$('logout-btn-2').addEventListener('click', handleLogout);
 
 // ============================================================
 // Passphrase screen
@@ -306,20 +321,19 @@ function startChat() {
   els.chatName.textContent = 'Private chat';
   els.chatSub.textContent = state.myName;
   els.msgInput.focus();
+  updateNotifyButton();
   listenForMessages();
   sweepExpired();
   startTimers();
   updateOnlineState();
 }
-if ('Notification' in window) {
-  Notification.requestPermission();
-}
-
 
 function teardownChat() {
   if (state.unsubMessages) { state.unsubMessages(); state.unsubMessages = null; }
   if (state.sweepTimer) { clearInterval(state.sweepTimer); state.sweepTimer = null; }
   if (state.hideTimer) { clearInterval(state.hideTimer); state.hideTimer = null; }
+  state.seenMessageIds.clear();
+  state.initialSnapshotDone = false;
 }
 
 function startTimers() {
@@ -339,6 +353,8 @@ function startTimers() {
 
 function listenForMessages() {
   if (state.unsubMessages) state.unsubMessages();
+  state.seenMessageIds.clear();
+  state.initialSnapshotDone = false;
 
   const q = query(
     collection(db, 'messages'),
@@ -349,13 +365,23 @@ function listenForMessages() {
   state.unsubMessages = onSnapshot(q, async (snap) => {
     const now = Date.now();
     const tasks = [];
+    let newestIncoming = null;
 
     snap.forEach((d) => {
       const data = d.data();
       const expiresAtMs = toMillis(data.expiresAt);
       if (expiresAtMs !== null && expiresAtMs <= now) return;
       tasks.push({ id: d.id, data, expiresAtMs });
+
+      if (!state.seenMessageIds.has(d.id)) {
+        state.seenMessageIds.add(d.id);
+        if (state.initialSnapshotDone && data.senderId !== state.user?.uid) {
+          newestIncoming = data;
+        }
+      }
     });
+
+    state.initialSnapshotDone = true;
 
     // Decrypt all in parallel
     const rendered = await Promise.all(
@@ -367,17 +393,13 @@ function listenForMessages() {
     rendered.forEach((el) => frag.appendChild(el));
     els.messages.appendChild(frag);
     toggleEmptyState(rendered.length);
-    if (tasks.length > 0) {
-  const last = tasks[tasks.length - 1];
-  if (last.data.senderId !== state.user?.uid) {
-    if (Notification.permission === 'granted' && document.hidden) {
-      new Notification('New message', {
-        body: 'You have a new message',
-        icon: './icon.svg'
-      });
+
+    if (newestIncoming && document.hidden) {
+      showLocalNotification(
+        newestIncoming.senderName || 'Private Chat',
+        'New encrypted message'
+      );
     }
-  }
-}
 
     scrollToBottom();
   }, (err) => {
@@ -553,11 +575,206 @@ window.addEventListener('online', updateOnlineState);
 window.addEventListener('offline', updateOnlineState);
 
 // ============================================================
-// Service worker
+// Service worker & Push notifications (FCM)
 // ============================================================
-if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./service-worker.js').catch(() => {});
+const swReadyPromise = ('serviceWorker' in navigator)
+  ? navigator.serviceWorker.register('./service-worker.js')
+      .then((reg) => {
+        state.swRegistration = reg;
+        return reg;
+      })
+      .catch((err) => {
+        console.warn('Service worker registration failed:', err);
+        return null;
+      })
+  : Promise.resolve(null);
+
+function isVapidConfigured() {
+  return typeof VAPID_KEY === 'string' &&
+    VAPID_KEY.trim().length > 0 &&
+    VAPID_KEY !== 'PASTE_YOUR_VAPID_KEY_HERE';
 }
+
+function updateNotifyButton() {
+  if (!els.notifyBtn) return;
+  els.notifyBtn.classList.remove('notify-on', 'notify-blocked');
+
+  if (!('Notification' in window) || !('serviceWorker' in navigator)) {
+    els.notifyBtn.textContent = '🔕';
+    els.notifyBtn.title = 'Push notifications are not supported in this browser';
+    els.notifyBtn.disabled = true;
+    return;
+  }
+
+  els.notifyBtn.disabled = false;
+  if (Notification.permission === 'denied') {
+    els.notifyBtn.textContent = '🔕';
+    els.notifyBtn.title = 'Notifications blocked — enable them in browser settings';
+    els.notifyBtn.classList.add('notify-blocked');
+  } else if (Notification.permission === 'granted' && state.fcmToken) {
+    els.notifyBtn.textContent = '🔔';
+    els.notifyBtn.title = 'Push notifications are active';
+    els.notifyBtn.classList.add('notify-on');
+  } else if (Notification.permission === 'granted') {
+    els.notifyBtn.textContent = '🔔';
+    els.notifyBtn.title = 'Tap to sync push notifications';
+  } else {
+    els.notifyBtn.textContent = '🔕';
+    els.notifyBtn.title = 'Enable push notifications';
+  }
+}
+
+async function initMessaging() {
+  if (state.messaging) return state.messaging;
+  const supported = await isMessagingSupported().catch(() => false);
+  if (!supported) return null;
+
+  const messaging = getMessaging(app);
+  onMessage(messaging, (payload) => {
+    // When the tab is visible, onSnapshot already displays the decrypted message.
+    // Only surface a system alert if the tab/app is hidden.
+    if (!document.hidden) return;
+    const title = payload?.notification?.title || payload?.data?.title || 'Private Chat';
+    const body = payload?.notification?.body || payload?.data?.body || 'New encrypted message';
+    showLocalNotification(title, body);
+  });
+
+  state.messaging = messaging;
+  return messaging;
+}
+
+async function showLocalNotification(title, body) {
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    await reg.showNotification(title, {
+      body,
+      icon: './icon.svg',
+      badge: './icon.svg',
+      tag: 'private-chat-msg',
+      renotify: true,
+      data: { url: './index.html' }
+    });
+  } catch (err) {
+    console.warn('Could not show notification:', err);
+  }
+}
+
+async function saveFcmToken(uid, token) {
+  await setDoc(
+    doc(db, 'fcmTokens', uid),
+    {
+      tokens: arrayUnion(token),
+      updatedAt: serverTimestamp()
+    },
+    { merge: true }
+  );
+}
+
+async function removeFcmTokenWithTimeout() {
+  const uid = state.user?.uid;
+  const token = state.fcmToken;
+  if (!uid || !token) return;
+
+  const task = updateDoc(doc(db, 'fcmTokens', uid), {
+    tokens: arrayRemove(token),
+    updatedAt: serverTimestamp()
+  }).catch(() => {});
+
+  const timeout = new Promise((resolve) => setTimeout(resolve, 1500));
+  await Promise.race([task, timeout]);
+  state.fcmToken = null;
+}
+
+async function syncNotifications({ interactive = false } = {}) {
+  try {
+    if (!state.user) return;
+    if (!('Notification' in window) || !('serviceWorker' in navigator)) {
+      updateNotifyButton();
+      if (interactive) {
+        alert('Push notifications are not supported in this browser. On iPhone, add this app to your Home Screen first (iOS 16.4+).');
+      }
+      return;
+    }
+
+    if (Notification.permission === 'denied') {
+      updateNotifyButton();
+      if (interactive) {
+        alert('Notifications are blocked. Open your browser or phone app settings and allow notifications for this site.');
+      }
+      return;
+    }
+
+    if (Notification.permission !== 'granted') {
+      if (!interactive) {
+        updateNotifyButton();
+        return;
+      }
+      const permission = await Notification.requestPermission();
+      if (permission !== 'granted') {
+        updateNotifyButton();
+        return;
+      }
+    }
+
+    if (!isVapidConfigured()) {
+      updateNotifyButton();
+      if (interactive) {
+        alert('Push setup incomplete: paste your Firebase Web Push VAPID key into firebase-config.js.');
+      }
+      return;
+    }
+
+    const messaging = await initMessaging();
+    if (!messaging) {
+      updateNotifyButton();
+      if (interactive) {
+        alert('Background push messaging is not supported in this browser. On iPhone, add this app to your Home Screen first.');
+      }
+      return;
+    }
+
+    await swReadyPromise;
+    const reg = await navigator.serviceWorker.ready;
+    const token = await getToken(messaging, {
+      vapidKey: VAPID_KEY,
+      serviceWorkerRegistration: reg
+    });
+
+    if (!token) {
+      updateNotifyButton();
+      if (interactive) {
+        alert('Could not register for notifications. Please try again.');
+      }
+      return;
+    }
+
+    await saveFcmToken(state.user.uid, token);
+    state.fcmToken = token;
+    updateNotifyButton();
+
+    if (interactive) {
+      await showLocalNotification('Private Chat', 'Background notifications are enabled.');
+    }
+  } catch (err) {
+    console.warn('Notification setup failed:', err);
+    updateNotifyButton();
+    if (interactive) {
+      const msg = err?.code === 'permission-denied'
+        ? 'Permission denied: deploy updated firestore.rules for fcmTokens.'
+        : 'Could not enable push notifications. Check your connection and VAPID key.';
+      alert(msg);
+    }
+  }
+}
+
+if (els.notifyBtn) {
+  els.notifyBtn.addEventListener('click', () => {
+    syncNotifications({ interactive: true });
+  });
+}
+
+updateNotifyButton();
 
 // ============================================================
 // Plaintext-cache hygiene: the app keeps decrypted text only in the
