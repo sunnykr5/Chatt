@@ -1,0 +1,16 @@
+# Dependencies (never commit these!)
+node_modules/
+functions/node_modules/
+
+# Firebase debug logs & local caches
+firebase-debug.log
+firebase-debug.*.log
+.firebase/
+
+# Firebase secrets (NEVER commit private keys!)
+*-firebase-adminsdk-*.json
+serviceAccountKey.json
+
+# OS / Editor junk
+.DS_Store
+Thumbs.db

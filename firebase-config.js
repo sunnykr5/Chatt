@@ -20,6 +20,11 @@ export const firebaseConfig = {
 // Web Push VAPID key (required for background notifications via FCM):
 // Firebase Console -> Project settings -> Cloud Messaging
 // -> Web Push certificates -> Generate key pair -> paste the Public key here.
-export const VAPID_KEY = "PASTE_YOUR_VAPID_KEY_HERE";
+export const VAPID_KEY = "BOvYN08dvSUENY0NFip1AOhpGzCYBJZ_P7aytrxczRlvoq_0fkpVhmFlAYRgokpLnUJ-F-13inyNHELHLU_T8xk";
 
-// The two allowed user IDs (UIDs) go in firestore.rules and functions/index.js, not here.
+// Free no-card Cloudflare Worker URL that sends FCM push notifications:
+// Deploy cloudflare-worker/worker.js on Cloudflare (free, no credit card)
+// and paste its https://...workers.dev URL below.
+export const PUSH_WORKER_URL = "https://billowing-king-bf4d.improvewithsunny.workers.dev";
+
+// The two allowed user IDs (UIDs) go in firestore.rules and cloudflare-worker/worker.js.

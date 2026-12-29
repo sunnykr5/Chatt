@@ -5,7 +5,7 @@
 // - Messages auto-delete 1 hour after sending (client sweep)
 // ============================================================
 
-import { firebaseConfig, VAPID_KEY } from './firebase-config.js';
+import { firebaseConfig, VAPID_KEY, PUSH_WORKER_URL } from './firebase-config.js';
 
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import {
@@ -518,6 +518,8 @@ els.sendBtn.disabled = true;
       seenBy: [],
 
     });
+    // Trigger free Cloudflare Worker to send FCM push if recipient's app is closed.
+    notifyRecipientViaWorker();
     els.msgInput.value = '';
     } catch (err) {
   console.error('Send failed:', err);
@@ -593,6 +595,32 @@ function isVapidConfigured() {
   return typeof VAPID_KEY === 'string' &&
     VAPID_KEY.trim().length > 0 &&
     VAPID_KEY !== 'PASTE_YOUR_VAPID_KEY_HERE';
+}
+
+function isPushWorkerConfigured() {
+  return typeof PUSH_WORKER_URL === 'string' &&
+    PUSH_WORKER_URL.trim().startsWith('https://') &&
+    PUSH_WORKER_URL !== 'PASTE_YOUR_CLOUDFLARE_WORKER_URL_HERE';
+}
+
+async function notifyRecipientViaWorker() {
+  if (!isPushWorkerConfigured() || !state.user) return;
+  try {
+    const idToken = await state.user.getIdToken();
+    await fetch(PUSH_WORKER_URL.trim(), {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${idToken}`
+      },
+      // Privacy: never send message text or ciphertext — only senderName.
+      body: JSON.stringify({
+        senderName: state.myName || 'Private Chat'
+      })
+    });
+  } catch (err) {
+    console.warn('Push worker notify failed:', err);
+  }
 }
 
 function updateNotifyButton() {
